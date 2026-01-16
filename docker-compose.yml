@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  # ==========================================
+  # SERVICE 1: AUTH (Node.js + Mongo)
+  # ==========================================
+  auth-service:
+    build: ./services/auth-service
+    container_name: auth_service
+    ports:
+      - "3001:3001"
+    environment:
+      - MONGO_URI=mongodb://mongo_db:27017/auth_db
+    depends_on:
+      - mongo_db
+    networks:
+      - uas-network
+
+  mongo_db:
+    image: mongo:latest
+    container_name: mongo_db
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - uas-network
+
+  # ==========================================
+  # SERVICE 2: SCHOLARSHIP (Go + Postgres)
+  # ==========================================
+  scholarship-service:
+    build: ./services/scholarship-service
+    container_name: scholarship_service
+    ports:
+      - "3002:8081"
+    environment:
+      - DB_HOST=postgres_db
+      - DB_USER=user
+      - DB_PASSWORD=pass
+      - DB_NAME=scholarship_db
+      - DB_PORT=5432
+    depends_on:
+      - postgres_db
+    networks:
+      - uas-network
+
+  postgres_db:
+    image: postgres:13
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: scholarship_db
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - uas-network
+
+  # ==========================================
+  # SERVICE 3: APPLICATION (Python + MySQL)
+  # ==========================================
+  application-service:
+    build: ./services/application-service
+    container_name: application_service
+    ports:
+      - "3003:3003"
+    environment:
+      - DB_HOST=mysql_db
+      - DB_USER=root
+      - DB_PASSWORD=rootpass
+      - DB_NAME=app_db
+    depends_on:
+      - mysql_db
+    networks:
+      - uas-network
+
+  mysql_db:
+    image: mysql:8.0
+    container_name: mysql_db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: app_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - uas-network
+
+  # ==========================================
+  # SERVICE 4: NOTIF/LOG (PHP + Redis)
+  # ==========================================
+  notif-service:
+    build: ./services/notif-service
+    container_name: notif_service
+    # Mapping Port 3004 (Laptop) ke Port 80 (Container Apache)
+    ports:
+      - "3004:80" 
+    environment:
+      - REDIS_HOST=redis_db
+    depends_on:
+      - redis_db
+    networks:
+      - uas-network
+
+  redis_db:
+    image: redis:alpine
+    container_name: redis_db
+    volumes:
+      - redis_data:/data
+    networks:
+      - uas-network
+
+  # ==========================================
+  # GATEWAY (Nginx) - Polisi Lalu Lintas
+  # ==========================================
+  gateway:
+    image: nginx:alpine
+    container_name: api_gateway
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - auth-service
+      - scholarship-service
+      - application-service
+      - notif-service
+    networks:
+      - uas-network
+
+# Setting Volume biar data gak ilang pas direstart
+volumes:
+  mongo_data:
+  pg_data:
+  mysql_data:
+  redis_data:
+
+# Setting Network biar semua container bisa saling ngobrol
+networks:
+  uas-network:
+    driver: bridge
